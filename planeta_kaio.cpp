@@ -3,7 +3,7 @@
 
 #define PI 3.14159265
 
-float raio = 5.0;          // raio do planeta
+float raio = 5.0; // raio do planeta
 
 // camera
 float camAngulo = 35.0, camAltura = 12.0, camDistancia = 20.0;
@@ -13,9 +13,113 @@ float angSol = 40.0;
 
 GLUquadric *quad;
 
-int mouseX, mouseY;   // ultima posicao do mouse
+float inclinacao = 20.0;   // o planeta fica um pouco torto, como no desenho
+int zbuffer = 1;           // tecla z
 
-// atualiza os angulos a cada quadro(animação)
+// Posição da estrada: lat 90 = topo, lat 0 = equador
+void naSuperficie(float lat, float lon)
+{
+    glRotatef(lon, 0, 1, 0);
+    glRotatef(90 - lat, 1, 0, 0);
+    glTranslatef(0, raio, 0);
+}
+
+// Estrada branca em volta do equador
+void desenhaEstrada()
+{
+    float largura = 0.1;
+    // Offset de altura para evitar z-fighting com a esfera
+    float r = raio + 0.05;
+
+    glColor3f(0.97, 0.96, 0.9);
+    glBegin(GL_QUAD_STRIP);
+    for (int i = 0; i <= 200; i++) {
+        float a = 2 * PI * i / 200;
+        glNormal3f(sin(a), 0, cos(a));
+        glVertex3f(r * sin(a), r * sin(largura), r * cos(a));
+        glVertex3f(r * sin(a), -r * sin(largura), r * cos(a));
+    }
+    glEnd();
+}
+
+// Circulo achatado virado para +x (porta e janelas)
+void desenhaCirculo(float altura, float largura)
+{
+    glNormal3f(1, 0, 0);
+    glBegin(GL_POLYGON);
+    for (int i = 0; i < 20; i++) {
+        float a = 2 * PI * i / 20;
+        glVertex3f(0, altura * sin(a), largura * cos(a));
+    }
+    glEnd();
+}
+
+// Casa: domo laranja com porta e janelas
+void desenhaCasa(float tamanho)
+{
+    glPushMatrix();
+    glScalef(tamanho, tamanho * 0.85, tamanho);
+
+    // Domo: uma esfera com a metade de baixo enterrada no planeta
+    glColor3f(1, 0.6, 0.25);
+    gluSphere(quad, 1, 24, 16);
+
+    // Porta
+    glPushMatrix();
+    glRotatef(22, 0, 0, 1);
+    glTranslatef(1.01, 0, 0);
+    glColor3f(0.45, 0.22, 0.12);
+    desenhaCirculo(0.32, 0.22);
+    glPopMatrix();
+
+    // Janelas
+    glColor3f(0.25, 0.35, 0.5);
+    for (int lado = -1; lado <= 1; lado += 2) {
+        glPushMatrix();
+        glRotatef(lado * 55, 0, 1, 0);
+        glRotatef(35, 0, 0, 1);
+        glTranslatef(1.01, 0, 0);
+        desenhaCirculo(0.13, 0.13);
+        glPopMatrix();
+    }
+    glPopMatrix();
+}
+
+// Arvore: tronco e copa
+void desenhaArvore(float tamanho)
+{
+    glPushMatrix();
+    glScalef(tamanho, tamanho, tamanho);
+
+    // Tronco
+    glColor3f(0.5, 0.32, 0.18);
+    glPushMatrix();
+    glRotatef(-90, 1, 0, 0);
+    gluCylinder(quad, 0.13, 0.08, 1.1, 12, 1);
+    glPopMatrix();
+
+    // Copa: varias esferas juntas
+    glColor3f(0.3, 0.68, 0.3);
+    glPushMatrix(); glTranslatef(0, 1.25, 0);       gluSphere(quad, 0.55, 16, 12); glPopMatrix();
+    glPushMatrix(); glTranslatef(0.45, 1.0, 0.1);   gluSphere(quad, 0.42, 16, 12); glPopMatrix();
+    glPushMatrix(); glTranslatef(-0.45, 1.05, -0.1); gluSphere(quad, 0.44, 16, 12); glPopMatrix();
+    glPushMatrix(); glTranslatef(0.1, 1.1, 0.45);   gluSphere(quad, 0.4, 16, 12);  glPopMatrix();
+    glPushMatrix(); glTranslatef(-0.1, 1.0, -0.45); gluSphere(quad, 0.4, 16, 12);  glPopMatrix();
+    glPushMatrix(); glTranslatef(0, 1.65, 0);       gluSphere(quad, 0.38, 16, 12); glPopMatrix();
+
+    glPopMatrix();
+}
+
+void keyboard(unsigned char key, int x, int y)
+{
+    switch (key) {
+    case 'z': zbuffer = !zbuffer; break;
+    }
+}
+
+int mouseX, mouseY;   // Ultima posicao do mouse
+
+// Atualizando angulos a cada animacao
 void idle()
 {
     static int antes = 0;
@@ -24,25 +128,25 @@ void idle()
     antes = agora;
     if (dt > 0.1) dt = 0.1;
 
-    angSol += 6 * dt;                    // o sol gira
+    angSol += 6 * dt; // o sol gira
     glutPostRedisplay();
 }
 
-// setas para cima e para baixo aproximam e afastam a camera
+// Configurando as setas para movimentar a camera
 void setas(int key, int x, int y)
 {
     if (key == GLUT_KEY_UP && camDistancia > 9) camDistancia--;
     if (key == GLUT_KEY_DOWN && camDistancia < 60) camDistancia++;
 }
 
-// guarda onde o botao do mouse foi apertado
+// Pegando o clique do mouse
 void mouse(int botao, int estado, int x, int y)
 {
     mouseX = x;
     mouseY = y;
 }
 
-// arrastar o mouse gira a camera
+// Arrastar o mouse gira a camera
 void motion(int x, int y)
 {
     camAngulo -= (x - mouseX) * 0.4;
@@ -53,7 +157,7 @@ void motion(int x, int y)
     mouseY = y;
 }
 
-// planeta: esfera verde
+// Planeta: esfera verde
 void desenhaPlaneta()
 {
     glColor3f(0.55, 0.88, 0.38);
@@ -63,7 +167,7 @@ void desenhaPlaneta()
     glPopMatrix();
 }
 
-// bola amarela no lugar da luz 0
+// Bola amarela no lugar da luz 0
 void desenhaSol(float x, float y, float z)
 {
     glDisable(GL_LIGHTING);
@@ -104,7 +208,10 @@ void init()
 void display()
 {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-
+	
+	if (zbuffer) glEnable(GL_DEPTH_TEST);
+    else glDisable(GL_DEPTH_TEST);
+	
     // camera em volta do planeta, olhando para o centro
     glLoadIdentity();
     float ang = camAngulo * PI / 180, alt = camAltura * PI / 180;
@@ -116,8 +223,34 @@ void display()
     GLfloat posSol[] = { 30 * cos(a), 16 + 6 * sin(a), 30 * sin(a), 1 };
     glLightfv(GL_LIGHT0, GL_POSITION, posSol);
     desenhaSol(posSol[0], posSol[1], posSol[2]);
+	
+	// Tudo fica preso ao planeta inclinado
+	glPushMatrix();
+    glRotatef(inclinacao, 0, 0, 1);
 
     desenhaPlaneta();
+
+	// estrada, casas e arvores
+    desenhaEstrada();
+
+    glPushMatrix(); naSuperficie(66, 10); glRotatef(-60, 0, 1, 0);  desenhaCasa(0.8);  glPopMatrix();
+    glPushMatrix(); naSuperficie(58, 62); glRotatef(-110, 0, 1, 0); desenhaCasa(0.65); glPopMatrix();
+
+    // arvores (latitude, longitude, tamanho)
+    float arvores[10][3] = {
+        { 72, -60, 1 }, { 50, 140, 0.9 }, { 30, -110, 0.8 }, { 35, 40, 0.75 }, { -25, 70, 0.9 },
+        { -70, 200, 1.1 }, { -50, 10, 0.8 }, { -35, -120, 0.85 }, { 25, 175, 0.7 }, { -15, -30, 0.7 },
+    };
+	
+    for (int i = 0; i < 10; i++) {
+        glPushMatrix();
+        naSuperficie(arvores[i][0], arvores[i][1]);
+        desenhaArvore(arvores[i][2]);
+        glPopMatrix();
+    }
+	
+	// fecha o planeta inclinado
+    glPopMatrix(); 
 
     glutSwapBuffers();
 }
@@ -146,6 +279,7 @@ int main(int argc, char **argv)
     glutSpecialFunc(setas);
     glutMouseFunc(mouse);
     glutMotionFunc(motion);
+	glutKeyboardFunc(keyboard);
     glutMainLoop();
     return 0;
 }
