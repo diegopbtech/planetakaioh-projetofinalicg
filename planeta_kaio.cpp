@@ -117,6 +117,51 @@ void keyboard(unsigned char key, int x, int y)
     }
 }
 
+float angCarro = 0.0;   // onde o carro esta na estrada
+float angRoda = 0.0;
+
+// Roda: pneu com calota, gira com angRoda
+void desenhaRoda()
+{
+    glPushMatrix();
+    glRotatef(angRoda, 0, 0, 1);
+    glTranslatef(0, 0, -0.04);
+    glColor3f(0.1, 0.1, 0.1);
+    gluCylinder(quad, 0.1, 0.1, 0.08, 12, 1);
+    glColor3f(0.8, 0.8, 0.8);   // calota com 6 lados, para ver a roda girando
+    gluDisk(quad, 0, 0.1, 6, 1);
+    glTranslatef(0, 0, 0.08);
+    gluDisk(quad, 0, 0.1, 6, 1);
+    glPopMatrix();
+}
+
+// Carro: corpo, cabine e 4 rodas
+void desenhaCarro()
+{
+    glPushMatrix();
+    glTranslatef(0, 0.29, 0);   // sobe o carro para as rodas ficarem em cima da estrada
+
+    glColor3f(0.55, 0.78, 0.95);
+    glPushMatrix();
+    glScalef(0.48, 0.16, 0.26);
+    gluSphere(quad, 1, 20, 14);
+    glPopMatrix();
+
+    glColor3f(0.25, 0.4, 0.6);
+    glPushMatrix();
+    glTranslatef(-0.05, 0.1, 0);
+    glScalef(0.22, 0.15, 0.2);
+    gluSphere(quad, 1, 16, 12);
+    glPopMatrix();
+
+    glPushMatrix(); glTranslatef(0.28, -0.13, 0.24);   desenhaRoda(); glPopMatrix();
+    glPushMatrix(); glTranslatef(0.28, -0.13, -0.24);  desenhaRoda(); glPopMatrix();
+    glPushMatrix(); glTranslatef(-0.28, -0.13, 0.24);  desenhaRoda(); glPopMatrix();
+    glPushMatrix(); glTranslatef(-0.28, -0.13, -0.24); desenhaRoda(); glPopMatrix();
+
+    glPopMatrix();
+}
+
 int mouseX, mouseY;   // Ultima posicao do mouse
 
 // Atualizando angulos a cada animacao
@@ -128,7 +173,9 @@ void idle()
     antes = agora;
     if (dt > 0.1) dt = 0.1;
 
-    angSol += 6 * dt; // o sol gira
+    angSol += 6 * dt; // O sol gira
+	angCarro += 12 * dt; // O carro anda
+	angRoda -= 12 * dt * raio / 0.1; // A roda gira o quanto o carro andou
     glutPostRedisplay();
 }
 
@@ -248,6 +295,11 @@ void display()
         desenhaArvore(arvores[i][2]);
         glPopMatrix();
     }
+	
+	glPushMatrix();
+    naSuperficie(0, angCarro);
+    desenhaCarro();
+    glPopMatrix();
 	
 	// fecha o planeta inclinado
     glPopMatrix(); 
