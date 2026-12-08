@@ -70,6 +70,31 @@ void desenhaNuvens()
     }
 }
 
+// passeio da camera pela curva de Bezier
+
+int passeio = 0;        // tecla c
+float tPasseio = 0.0;   // posicao da camera na curva (0 a 4)
+
+// Curva do passeio da camera: 4 curvas de Bezier cubicas.
+// O ultimo ponto de cada uma e o primeiro da proxima, e o ponto antes e o
+// ponto depois da emenda ficam na mesma reta, para a camera nao dar tranco.
+float curva[4][4][3] = {
+    { { 17, 2, 4 },      { 16.2, 3.2, 8.3 },    { 3.3, 12.3, 10.2 },   { -2, 11, 10 } },
+    { { -2, 11, 10 },    { -7.3, 9.8, 9.8 },    { -15.8, -4.3, 7.3 },  { -15, -5.5, 3 } },
+    { { -15, -5.5, 3 },  { -14.2, -6.7, -1.3 }, { -2.3, 2.8, -16.2 },  { 3, 4, -16 } },
+    { { 3, 4, -16 },     { 8.3, 5.3, -15.8 },   { 17.8, 0.8, -0.3 },   { 17, 2, 4 } },
+};
+
+// ponto da curva de Bezier: B(u) = (1-u)^3 P0 + 3u(1-u)^2 P1 + 3u^2(1-u) P2 + u^3 P3
+void pontoDaCurva(float t, float p[3])
+{
+    int s = (int)t;
+    float u = t - s, v = 1 - u;
+    for (int k = 0; k < 3; k++)
+        p[k] = v * v * v * curva[s][0][k] + 3 * u * v * v * curva[s][1][k]
+             + 3 * u * u * v * curva[s][2][k] + u * u * u * curva[s][3][k];
+}
+
 float inclinacao = 20.0;   // o planeta fica um pouco torto, como no desenho
 int zbuffer = 1;           // tecla z
 
@@ -172,6 +197,7 @@ void keyboard(unsigned char key, int x, int y)
     switch (key) {
     case 'z': zbuffer = !zbuffer; break;
     case 't': texturas = !texturas; break;
+    case 'c': passeio = !passeio; break;
     }
 }
 
@@ -235,6 +261,10 @@ void idle()
 	angCarro += 12 * dt; // O carro anda
 	angRoda -= 12 * dt * raio / 0.1; // A roda gira o quanto o carro andou
 	tempo += dt; // O movimento das nuvens
+	if (passeio) {
+        tPasseio += 0.12 * dt;
+        if (tPasseio >= 4) tPasseio -= 4;
+    }
     glutPostRedisplay();
 }
 
@@ -327,6 +357,7 @@ void display()
     glLoadIdentity();
     float ang = camAngulo * PI / 180, alt = camAltura * PI / 180;
     float olho[3] = { camDistancia * cos(alt) * sin(ang), camDistancia * sin(alt), camDistancia * cos(alt) * cos(ang) };
+    if (passeio) pontoDaCurva(tPasseio, olho); //camera segue a curva
     gluLookAt(olho[0], olho[1], olho[2], 0, 0, 0, 0, 1, 0);
 
     // sol em volta do planeta (luz posicional, w = 1)
