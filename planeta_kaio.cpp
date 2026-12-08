@@ -13,6 +13,63 @@ float angSol = 40.0;
 
 GLUquadric *quad;
 
+#include <stdlib.h>   // rand() da textura
+
+int texturas = 1;    // tecla t
+float tempo = 0.0;   // tempo total em segundos, usado nas ondas
+GLuint texGrama;
+
+// Textura de grama: verde com pontinhos claros e escuros sorteados.
+// O mipmap evita o serrilhado quando a textura e vista de longe.
+void criaTextura()
+{
+    static unsigned char img[128][128][3];
+    for (int i = 0; i < 128; i++)
+        for (int j = 0; j < 128; j++) {
+            int v = rand() % 60;
+            img[i][j][0] = 170 + v;
+            img[i][j][1] = 195 + v;
+            img[i][j][2] = 140 + v;
+        }
+
+    glGenTextures(1, &texGrama);
+    glBindTexture(GL_TEXTURE_2D, texGrama);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    gluBuild2DMipmaps(GL_TEXTURE_2D, GL_RGB, 128, 128, GL_RGB, GL_UNSIGNED_BYTE, img);
+}
+
+// liga a textura de grama (se a tecla t nao desligou)
+void ligaTextura()
+{
+    if (texturas) {
+        glEnable(GL_TEXTURE_2D);
+        glBindTexture(GL_TEXTURE_2D, texGrama);
+    }
+}
+
+// Mar de nuvens: uma malha grande que sobe e desce com senos.
+// A cor muda com a altura: mais clara em cima das ondas.
+// A malha vai longe para a borda ficar no horizonte.
+void desenhaNuvens()
+{
+    glNormal3f(0, 1, 0);
+    for (int i = -100; i < 100; i++) {
+        glBegin(GL_QUAD_STRIP);
+        for (int j = -100; j <= 100; j++) {
+            for (int k = 1; k >= 0; k--) {
+                float x = (i + k) * 4, z = j * 4;
+                float onda = 0.5 * sin(x * 0.15 + tempo) + 0.4 * sin(z * 0.2);
+                glColor3f(1, 0.75 + 0.15 * onda, 0.3 + 0.2 * onda);
+                glVertex3f(x, -9 + onda, z);
+            }
+        }
+        glEnd();
+    }
+}
+
 float inclinacao = 20.0;   // o planeta fica um pouco torto, como no desenho
 int zbuffer = 1;           // tecla z
 
@@ -114,6 +171,7 @@ void keyboard(unsigned char key, int x, int y)
 {
     switch (key) {
     case 'z': zbuffer = !zbuffer; break;
+    case 't': texturas = !texturas; break;
     }
 }
 
@@ -176,6 +234,7 @@ void idle()
     angSol += 6 * dt; // O sol gira
 	angCarro += 12 * dt; // O carro anda
 	angRoda -= 12 * dt * raio / 0.1; // A roda gira o quanto o carro andou
+	tempo += dt; // O movimento das nuvens
     glutPostRedisplay();
 }
 
@@ -208,10 +267,12 @@ void motion(int x, int y)
 void desenhaPlaneta()
 {
     glColor3f(0.55, 0.88, 0.38);
+    ligaTextura();
     glPushMatrix();
     glRotatef(-90, 1, 0, 0);   // deixa os polos da esfera no eixo y
     gluSphere(quad, raio, 80, 60);
     glPopMatrix();
+    glDisable(GL_TEXTURE_2D);
 }
 
 // Bola amarela no lugar da luz 0
@@ -229,6 +290,7 @@ void desenhaSol(float x, float y, float z)
 void init()
 {
     quad = gluNewQuadric();
+    gluQuadricTexture(quad, GL_TRUE);
 
     glClearColor(1, 0.74, 0.9, 1);   // ceu rosa
     glEnable(GL_DEPTH_TEST);
@@ -250,15 +312,17 @@ void init()
     glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, especular);
     glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, 30);
     glEnable(GL_NORMALIZE);   // por causa dos glScalef
+
+    criaTextura();
 }
 
 void display()
 {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-	
+
 	if (zbuffer) glEnable(GL_DEPTH_TEST);
     else glDisable(GL_DEPTH_TEST);
-	
+
     // camera em volta do planeta, olhando para o centro
     glLoadIdentity();
     float ang = camAngulo * PI / 180, alt = camAltura * PI / 180;
@@ -270,7 +334,9 @@ void display()
     GLfloat posSol[] = { 30 * cos(a), 16 + 6 * sin(a), 30 * sin(a), 1 };
     glLightfv(GL_LIGHT0, GL_POSITION, posSol);
     desenhaSol(posSol[0], posSol[1], posSol[2]);
-	
+
+    desenhaNuvens();
+
 	// Tudo fica preso ao planeta inclinado
 	glPushMatrix();
     glRotatef(inclinacao, 0, 0, 1);
@@ -288,21 +354,21 @@ void display()
         { 72, -60, 1 }, { 50, 140, 0.9 }, { 30, -110, 0.8 }, { 35, 40, 0.75 }, { -25, 70, 0.9 },
         { -70, 200, 1.1 }, { -50, 10, 0.8 }, { -35, -120, 0.85 }, { 25, 175, 0.7 }, { -15, -30, 0.7 },
     };
-	
+
     for (int i = 0; i < 10; i++) {
         glPushMatrix();
         naSuperficie(arvores[i][0], arvores[i][1]);
         desenhaArvore(arvores[i][2]);
         glPopMatrix();
     }
-	
+
 	glPushMatrix();
     naSuperficie(0, angCarro);
     desenhaCarro();
     glPopMatrix();
-	
+
 	// fecha o planeta inclinado
-    glPopMatrix(); 
+    glPopMatrix();
 
     glutSwapBuffers();
 }
